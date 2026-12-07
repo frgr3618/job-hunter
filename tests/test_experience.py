@@ -24,13 +24,58 @@ def test_extracts_the_requirement(text: str, expected: int) -> None:
     assert required_years(text) == expected
 
 
-def test_lowest_figure_wins() -> None:
-    """A steep 'nice to have' shouldn't outrank a modest hard requirement."""
+def test_largest_figure_wins() -> None:
+    """His rule (2026-12-07, replacing 'lowest figure wins'): any stated figure
+    above his cap rules the ad out, even a 'nice to have'."""
     ad = (
         "Required: 2 years of experience with Python. "
         "Nice to have: 8 years of Kubernetes experience."
     )
-    assert required_years(ad) == 2
+    assert required_years(ad) == 8
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Real ads that slipped through on 2026-12-07.
+        ("5+ years in software and/or ML engineering, including at least 2–3 years "
+         "working with LLM/GenAI systems in production.", 5),  # Sambla, live #1
+        ("5+ years in HR, ideally in HR operations, HR systems, or HR technology", 5),  # Tacton
+        ("Several years of experience in software and backend development, "
+         "preferably with Python.", 3),  # Veritaz
+        ("Several years of experience as a DevOps Engineer, Cloud Engineer", 3),  # Veritaz
+        # Same patterns, other wordings: no word "experience" near the figure.
+        ("Minimum 4 years as a data scientist.", 4),
+        ("At least 5 years of professional Python development.", 5),
+        ("You have 3+ years in a similar role.", 3),
+        ("Many years of hands-on work with Kubernetes.", 3),
+        ("Multiple years in a product team.", 3),
+        ("Flera års erfarenhet av Python.", 3),
+        # Ranges still count by their low end: "0 to 3 is ok".
+        ("0-3 years of experience with Python.", None),
+        ("2-4 years in a similar role.", 2),
+    ],
+)
+def test_requirements_without_the_word_experience_are_read(
+    text: str, expected: int | None
+) -> None:
+    assert required_years(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "This is a 3 year fixed-term contract.",
+        "The position is for 4 years of full-time doctoral studies.",
+        "The team has grown fivefold over the past 3 years.",
+        "Named one of Sweden's best workplaces 3 years in a row.",
+        "5 years of growth in the Nordic market.",
+        # His decision (2026-12-07): "a few years" is kept (Lidl Data Scientist).
+        "You also have a few years of experience in a similar role.",
+    ],
+)
+def test_figures_that_are_not_a_requirement_on_you(text: str) -> None:
+    assert required_years(text) is None
 
 
 @pytest.mark.parametrize(
@@ -50,8 +95,9 @@ def test_company_boasting_is_not_a_requirement() -> None:
     assert required_years("We have 10 years of experience serving Nordic retailers.") is None
 
 
-def test_years_without_an_experience_cue_are_ignored() -> None:
-    """Otherwise 'a 3 year contract' or '5 years of growth' would count."""
+def test_contract_length_is_not_a_requirement() -> None:
+    """Since 2026-12-07 a figure counts without the word 'experience' nearby,
+    so contract wording has to be recognised explicitly."""
     assert required_years("This is a 3 year fixed-term contract.") is None
 
 

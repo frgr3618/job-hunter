@@ -658,3 +658,21 @@ def test_shipped_config_drops_swedish_written_ads() -> None:
                        location="Stockholm", source_id="1")
     english = make_job(description=ENGLISH_TEXT, location="Stockholm", source_id="2")
     assert rank([swedish, english], config) == [english]
+
+
+@pytest.mark.parametrize(
+    ("description", "kept"),
+    [
+        # Live #1 on 2026-12-07, wrongly kept: the 5+ was missed, the 2-3 won.
+        ("Who you are. We believe you have: 5+ years in software and/or ML "
+         "engineering, including at least 2–3 years working with LLM/GenAI "
+         "systems in production.", False),
+        ("What You Bring: Several years of experience in software and backend "
+         "development, preferably with Python.", False),
+        ("You also have a few years of experience in a similar role.", True),
+    ],
+)
+def test_shipped_config_years_rules_2026_12(description: str, kept: bool) -> None:
+    config = Config.load(Path("config.yaml"))
+    job = make_job(title="AI Engineer", description=description, location="Stockholm")
+    assert (len(rank([job], config)) == 1) is kept
