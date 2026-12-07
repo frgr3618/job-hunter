@@ -18,7 +18,7 @@ from functools import lru_cache
 
 from .config import Blend, Config
 from .experience import required_years, seniority_gap
-from .language import requires_swedish
+from .language import is_swedish_written, requires_swedish
 from .models import Job
 
 # Terms that flag a consultancy/staffing role. Matched anywhere in title,
@@ -67,6 +67,10 @@ def rank(jobs: list[Job], config: Config) -> list[Job]:
         if _too_old(job, ranking.max_age_days):
             continue
         if ranking.drop_if_swedish_required and requires_swedish(
+            f"{job.title} {job.description}"
+        ):
+            continue
+        if ranking.drop_swedish_written and is_swedish_written(
             f"{job.title} {job.description}"
         ):
             continue
@@ -223,10 +227,23 @@ def _is_excluded(job: Job, config: Config) -> bool:
     ranking = config.ranking
     title, _ = _searchable_text(job)
     haystack = _full_haystack(job)
+    # Senior words that no early-career word can rescue ("Associate Director").
+    if any(_contains(term, title) for term in ranking.always_excluded_titles):
+        return True
     # Title-only exclusion — the right tool for seniority filtering — unless
     # the title also marks the role as early-career.
     if any(_contains(term, title) for term in ranking.excluded_titles) and not any(
         _contains(term, title) for term in ranking.excluded_title_exceptions
+    ):
+        return True
+    # Unwanted roles at any level, unless the title also names a wanted role.
+    if any(_contains(term, title) for term in ranking.excluded_roles) and not any(
+        _contains(term, title) for term in ranking.excluded_role_exceptions
+    ):
+        return True
+    # Gated titles (e.g. coordinator) stay only when the ad is on-topic.
+    if any(_contains(term, title) for term in ranking.titles_needing_topic) and not any(
+        _contains(term, haystack) for term in ranking.topic_terms
     ):
         return True
     if any(_contains(term, haystack) for term in ranking.excluded):

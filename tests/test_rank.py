@@ -86,8 +86,8 @@ def test_shipped_config_keeps_only_paid_internships(
 @pytest.mark.parametrize(
     ("location", "kept"),
     [
-        ("Göteborg, Västra Götalands län", True),  # Platsbanken style
-        ("Gothenburg, Västra Götaland County, Sweden", True),  # LinkedIn style
+        ("Göteborg, Västra Götalands län", False),  # removed 2026-12-07
+        ("Gothenburg, Västra Götaland County, Sweden", False),  # LinkedIn spelling
         ("Solna, Stockholms län", True),
         ("Uppsala", True),
         ("Mölndal, Västra Götalands län", False),  # known limit: suburb not named
@@ -164,8 +164,9 @@ def test_empty_required_list_keeps_everything() -> None:
 
 
 def test_swedish_ad_without_a_language_demand_is_kept() -> None:
-    """A Swedish-written ad you could still take must survive — the language the
-    ad happens to be written in is not a reason to hide the job."""
+    """The requirement filter on its own only reacts to a *stated* demand. (Since
+    2026-12-07 the shipped config also drops Swedish-written ads, but through the
+    separate `drop_swedish_written` setting, tested further down.)"""
     swedish = make_job(
         description=(
             "Vi söker en analytiker som vill arbeta med maskininlärning hos oss. "
@@ -495,15 +496,165 @@ def test_nlp_role_follows_the_same_cap() -> None:
     ("description", "kept"),
     [
         ("At least 4 years of experience with Python.", False),
-        ("3 years of experience with Python.", True),
-        ("3+ years of experience with Python.", True),
+        ("3 years of experience with Python.", False),
+        ("3+ years of experience with Python.", False),
+        ("3-5 years of experience with Python.", False),
+        ("2 years of experience with Python.", True),
+        ("2-4 years of experience with Python.", True),  # smallest figure counts
+        ("1-3 years of experience with Python.", True),
+        ("0-3 years of experience with Python.", True),  # "0 to 3 is ok"
         ("You know Python.", True),  # no years stated: not a reason to drop
     ],
 )
-def test_shipped_config_drops_ads_asking_more_than_3_years(
+def test_shipped_config_drops_ads_asking_more_than_2_years(
     description: str, kept: bool
 ) -> None:
-    """His rule (2026-10-21): 3 years is the max, 4+ is removed, not demoted."""
+    """His rule (2026-12-07, replacing the 3-year cap of 2026-10-21): "0 to 3
+    is ok, if it gives a number can be 2 at most". The smallest figure in the
+    ad counts, so a range starting at 2 or lower stays."""
     config = Config.load(Path("config.yaml"))
     job = make_job(location="Stockholm", description=description)
     assert (len(rank([job], config)) == 1) is kept
+
+
+# --- rules decided 2026-12-07 -----------------------------------------------
+# His decisions that day: "associate" counts as entry level like junior; no data
+# engineer / data analyst roles (but a title that also says data scientist
+# stays); coordinator / project manager ads only if they involve AI, ML or data
+# science; Gothenburg removed; "side projects are fine" ads get points.
+
+AI_TEAM = "You will coordinate our machine learning team."
+
+
+def test_always_excluded_title_beats_an_exception() -> None:
+    """'associate' rescues a manager title, but must never rescue a senior one:
+    'Associate Director' and 'Senior Associate' are senior roles."""
+    rules = cfg(
+        excluded_titles=["manager"],
+        always_excluded_titles=["director", "senior"],
+        excluded_title_exceptions=["associate"],
+    )
+    kept = make_job(title="Associate Project Manager")
+    assert rank([kept, make_job(title="Associate Director"),
+                 make_job(title="Senior Associate")], rules) == [kept]
+
+
+def test_excluded_role_is_dropped_unless_the_title_also_names_a_wanted_role() -> None:
+    """No data engineer roles, not even junior ones, but a mixed title that also
+    says data scientist stays."""
+    rules = cfg(
+        excluded_roles=["data engineer"],
+        excluded_role_exceptions=["data scientist"],
+        excluded_title_exceptions=["junior"],
+    )
+    mixed = make_job(title="Data Scientist / Data Engineer")
+    jobs = [make_job(title="Data Engineer"), make_job(title="Junior Data Engineer"), mixed]
+    assert rank(jobs, rules) == [mixed]
+
+
+def test_excluded_role_ignores_the_description() -> None:
+    """A data scientist ad that mentions working with data engineers is fine."""
+    job = make_job(title="Data Scientist", description="You work with data engineers.")
+    assert len(rank([job], cfg(excluded_roles=["data engineer"]))) == 1
+
+
+def test_topic_gated_title_needs_a_topic_term_in_the_ad() -> None:
+    """A coordinator ad is only kept when the ad is about AI/ML; the rule does
+    not touch titles that are not gated."""
+    rules = cfg(titles_needing_topic=["coordinator"], topic_terms=["machine learning"])
+    ai = make_job(title="Project Coordinator", description=AI_TEAM)
+    building = make_job(title="Project Coordinator", description="Coordinate our building sites.")
+    other = make_job(title="Data Scientist", description="Python and SQL.")
+    kept = rank([ai, building, other], rules)
+    assert len(kept) == 2
+    assert building not in kept
+
+
+@pytest.mark.parametrize(
+    ("title", "description", "kept"),
+    [
+        ("Associate Project Manager", AI_TEAM, True),
+        ("Associate Data Scientist", "", True),
+        ("Junior Project Manager", AI_TEAM, True),
+        ("Trainee Project Manager", AI_TEAM, True),  # trainee still rescues (if paid)
+        ("Project Coordinator", AI_TEAM, True),
+        ("Project Coordinator", "Coordinate deliveries on our building sites.", False),
+        ("Associate Project Manager", "Run our office move.", False),
+        ("Project Manager", AI_TEAM, False),  # manager with no early-career word
+        ("Associate Director", "", False),
+        ("Senior Associate", "", False),
+        ("VP AI Ventures", "", False),
+        ("Vice President, Machine Learning", "", False),
+        ("AI Transformation Leader", "", False),
+        ("Data Engineer", "", False),
+        ("Junior Data Engineer", "", False),
+        ("Data Analyst", "", False),
+        ("Associate Data Analyst", "", False),
+        ("Data Scientist / Data Engineer", "", True),
+    ],
+)
+def test_shipped_config_2026_12_title_rules(title: str, description: str, kept: bool) -> None:
+    config = Config.load(Path("config.yaml"))
+    job = make_job(title=title, description=description, location="Stockholm")
+    assert (len(rank([job], config)) == 1) is kept
+
+
+def test_shipped_config_keeps_remote_but_not_hybrid_gothenburg_jobs() -> None:
+    """Gothenburg removed 2026-12-07: hybrid/on-site there is out, fully remote
+    from anywhere in Sweden is still in."""
+    config = Config.load(Path("config.yaml"))
+    hybrid = make_job(location="Göteborg, Västra Götalands län", source_id="1")
+    remote = make_job(location="Göteborg, Västra Götalands län", remote=True, source_id="2")
+    assert rank([hybrid, remote], config) == [remote]
+
+
+@pytest.mark.parametrize(
+    ("title", "description", "reason"),
+    [
+        ("Associate Data Scientist", "", "title: associate +50"),
+        ("Data Scientist, Early Career", "", "title: early career +50"),
+        ("Data Scientist", "Experience from personal projects counts.", "personal projects +15"),
+        ("Data Scientist", "Side projects are a great way in.", "side projects +15"),
+    ],
+)
+def test_shipped_config_gives_points_for_entry_level_and_side_projects(
+    title: str, description: str, reason: str
+) -> None:
+    config = Config.load(Path("config.yaml"))
+    job = make_job(title=title, description=description, location="Stockholm")
+    assert reason in rank([job], config)[0].score_reasons
+
+
+# His rule (2026-12-07): "if the title is in swedish, the ad is in swedish, and
+# subsequently swedish is self evident it is gonna be a requirement, even if
+# the job does not say it." Judged on the ad TEXT, so an English title on a
+# Swedish ad ("Platform Engineer") is caught too.
+
+SWEDISH_TEXT = (
+    "Vi söker en projektkoordinator som vill arbeta med oss i Stockholm. Du kommer "
+    "att ha en viktig roll i teamet och det är en fördel om du har erfarenhet av "
+    "projekt. Vi erbjuder dig en trygg anställning hos oss."
+)
+ENGLISH_TEXT = (
+    "We are looking for a data scientist to join our team in Stockholm. You will "
+    "work with machine learning models and you will be responsible for the whole "
+    "pipeline, together with our engineers."
+)
+
+
+def test_drop_swedish_written_removes_swedish_ads_only() -> None:
+    swedish = make_job(title="Platform Engineer", description=SWEDISH_TEXT, source_id="1")
+    english = make_job(description=ENGLISH_TEXT, source_id="2")
+    assert rank([swedish, english], cfg(drop_swedish_written=True)) == [english]
+
+
+def test_swedish_written_ads_are_kept_when_the_setting_is_off() -> None:
+    assert len(rank([make_job(description=SWEDISH_TEXT)], cfg())) == 1
+
+
+def test_shipped_config_drops_swedish_written_ads() -> None:
+    config = Config.load(Path("config.yaml"))
+    swedish = make_job(title="Projektkoordinator", description=SWEDISH_TEXT,
+                       location="Stockholm", source_id="1")
+    english = make_job(description=ENGLISH_TEXT, location="Stockholm", source_id="2")
+    assert rank([swedish, english], config) == [english]

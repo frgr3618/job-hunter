@@ -1,27 +1,29 @@
 # Job Hunter configuration.
 # Edit these to match what you're looking for. All fields have sensible defaults.
 
-# Search terms sent to each source (one query per term). Chosen 2026-10-21 from
-# the master CV + live Platsbanken counts. NLP engineer was dropped: no openings
-# in Sweden. "AI-specialist" is how Swedish ads (Nordea, PTS) title AI roles.
+# Search terms sent to each source (one query per term). Revised 2026-12-07:
+# data engineer and data analyst removed (not wanted); analytics engineer
+# removed (Platsbanken matched plain "engineer": 27 of 79 off-target jobs in
+# the trial); coordinator / junior PM track added (kept only when the ad is
+# about AI/ML, see titles_needing_topic). No separate "associate ..." searches:
+# the trial found they only added noise. "AI-specialist" is how Swedish ads
+# (Nordea, PTS) title AI roles.
 queries:
   - "data scientist"
   - "machine learning engineer"
   - "AI engineer"
-  - "data engineer"
-  - "analytics engineer"
   - "AI-specialist"
-  - "data analyst"
+  - "project coordinator"
+  - "junior project manager"
+  - "associate project manager"
 
 # Preferred locations. Used as a location-match boost.
 # "Remote" is treated specially (matches remote-flagged / remote-mentioning jobs).
-# Gothenburg is listed twice: Platsbanken writes "Göteborg", LinkedIn often
-# "Gothenburg". Suburbs like Mölndal don't contain either name and stay out.
+# His rule (2026-12-07): on-site or hybrid in Stockholm or Uppsala, or fully
+# remote anywhere in Sweden. Gothenburg removed.
 locations:
   - "Stockholm"
   - "Uppsala"
-  - "Göteborg"
-  - "Gothenburg"
   - "Remote"
 
 # How the final 0-100 score blends the three signals. Weights are renormalized
@@ -37,7 +39,22 @@ ranking:
     # Seniority: bias toward entry-level / junior roles.
     junior: 25
     "entry level": 25
+    "early career": 25
+    associate: 25    # entry level in tech/data titles (2026-12-07)
     graduate: 12
+    # Ads that accept experience from side / personal projects instead of
+    # only work experience (2026-12-07). Whole words, so each form is listed.
+    "side project": 15
+    "side projects": 15
+    "personal project": 15
+    "personal projects": 15
+    "own projects": 15
+    "hobby project": 15
+    "hobby projects": 15
+    "pet project": 15
+    "pet projects": 15
+    "academic projects": 15
+    "university projects": 15
     # Skills / tools you value.
     python: 15
     "machine learning": 12
@@ -63,43 +80,85 @@ ranking:
   # name. (Internships are no longer listed here: unpaid ones are dropped by
   # rank.py's _is_unpaid_internship, paid ones are kept.)
   excluded: []
-  # Drop ads that REQUIRE Swedish. Ads merely written in Swedish are kept — if
-  # they never demand the language you can still apply, and those ads get far
-  # fewer international applicants. "Svenska är meriterande" is a plus, not a
-  # requirement, so those stay too.
+  # Drop ads that STATE Swedish as a requirement, even when written in English.
+  # "Svenska är meriterande" is a plus, not a requirement, so those stay.
   drop_if_swedish_required: true
+  # Drop ads WRITTEN in Swedish too (his rule, 2026-12-07; until then they were
+  # kept): "if the title is in swedish, the ad is in swedish, and subsequently
+  # swedish is self evident it is gonna be a requirement, even if the job does
+  # not say it." Judged on the ad text, so English titles on Swedish ads go too.
+  drop_swedish_written: true
   # Only show jobs you could actually take: remote, or in `locations` above.
   # ("Stockholms län" contains "Stockholm", so Solna/Södertälje pass too.)
   location_filter: true
   # Years of experience you can claim. Ads asking for more are REMOVED (his rule,
-  # 2026-10-21: 3 is the max, 4+ is a big no). Ads that state no years are kept.
-  # When an ad names several figures the smallest counts, so "3-5 years" is 3.
+  # 2026-12-07: "0 to 3 is ok, if it gives a number can be 2 at most"; was 3).
+  # Ads that state no years are kept. When an ad names several figures the
+  # smallest counts, so "2-4 years" is 2 (kept) and "3-5 years" is 3 (dropped).
+  # "0-3 years" reads as unstated (0 is below the plausible range) and is kept.
   # Set drop_over_experience: false to only push them down instead
   # (experience_penalty points per extra year). 0 disables this entirely.
-  max_years_experience: 3
+  max_years_experience: 2
   experience_penalty: 8      # only used when drop_over_experience is false
   drop_over_experience: true
   # A job is dropped if any of these appear in its TITLE (level filtering),
   # whether or not the ad states any years. Whole words only, so Swedish
   # compounds like "Utvecklingschef" are not caught by "chef".
   excluded_titles:
-    - senior
     - lead
-    - principal
+    - leader         # "lead" doesn't match "leader" (whole words)
     - staff
-    - "head of"
     - manager
     - chef           # Swedish for "manager"
     - architect
-    - director
   # ...unless the title also says one of these (e.g. "Product Manager, Early
-  # Career Program" stays).
+  # Career Program" stays). Trainee stays: Swedish trainee programs are paid
+  # jobs, and unpaid internships are dropped separately.
   excluded_title_exceptions:
     - junior
     - graduate
     - trainee
     - "early career"
     - "entry level"
+    - associate
+  # Dropped even when the title also has one of the exceptions above, so
+  # "Associate Director" and "Senior Associate" (senior roles) never get in.
+  always_excluded_titles:
+    - senior
+    - principal
+    - director
+    - "head of"
+    - vp
+    - "vice president"
+    - "associate professor"
+    - "associate partner"
+  # Roles he doesn't want at any level (2026-12-07), title only...
+  excluded_roles:
+    - "data engineer"
+    - "data analyst"
+  # ...unless the title also names a wanted role ("Data Scientist / Data Engineer").
+  excluded_role_exceptions:
+    - "data scientist"
+  # Coordinator / project manager ads stay only if the ad (title, text or
+  # company) mentions one of topic_terms: he wants these roles only around
+  # AI, ML or data science (2026-12-07). Titles rarely say it; the ad text does.
+  titles_needing_topic:
+    - coordinator
+    - "project manager"
+    - "project management"
+  topic_terms:
+    - AI
+    - "artificial intelligence"
+    - "machine learning"
+    - ML
+    - NLP
+    - LLM
+    - LLMs
+    - "generative AI"
+    - "deep learning"
+    - "data science"
+    - "data scientist"
+    - annotation
   # Linear recency boost applied within this many days of posting.
   recency_days: 30
   # Hard cutoff: drop any posting older than this many days (0 = keep all ages).

@@ -1,16 +1,62 @@
-"""Swedish-requirement detection used by the `drop_if_swedish_required` filter.
+"""Swedish detection used by two filters.
 
-The distinction that matters: an ad *written* in Swedish is still a job you can
-apply to, but an ad that *demands* Swedish is not. And "svenska är meriterande"
-means a plus, not a demand — Swedish ads say it constantly, so getting that
-wrong would hide most of the market.
+- `requires_swedish` (for `drop_if_swedish_required`): an ad that *states*
+  Swedish as a requirement. "Svenska är meriterande" means a plus, not a demand.
+- `is_swedish_written` (for `drop_swedish_written`, his rule since 2026-12-07):
+  an ad *written* in Swedish, which he treats as requiring Swedish even when it
+  never says so.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from job_hunter.language import requires_swedish
+from job_hunter.language import is_swedish_written, requires_swedish
+
+# --- is the ad written in Swedish? (restored from pre-4f98820 is_english) -----
+
+ENGLISH_AD = """
+We are looking for a data scientist to join our team in Stockholm. You will
+work with machine learning models and you will be responsible for the whole
+pipeline. This is a great opportunity for you to grow with us and our clients.
+"""
+
+SWEDISH_AD = """
+Vi söker en dataanalytiker som vill arbeta med maskininlärning hos oss i
+Stockholm. Du kommer att arbeta med hela kedjan och det är en stor fördel om du
+har erfarenhet av Python. Vi erbjuder dig en trygg anställning och bra förmåner.
+"""
+
+
+def test_detects_a_swedish_written_ad() -> None:
+    assert is_swedish_written(SWEDISH_AD) is True
+
+
+def test_english_ad_is_not_swedish_written() -> None:
+    assert is_swedish_written(ENGLISH_AD) is False
+
+
+def test_english_ad_with_a_swedish_sign_off_stays_english() -> None:
+    """Platsbanken ads often end with one Swedish line; the bulk decides."""
+    assert is_swedish_written(ENGLISH_AD + " Välkommen med din ansökan!") is False
+
+
+def test_short_text_is_not_judged() -> None:
+    """Under the word threshold we can't tell, so we don't drop a real job on a
+    coin flip."""
+    assert is_swedish_written("Vi söker en utvecklare") is False
+
+
+def test_empty_text_is_not_swedish_written() -> None:
+    assert is_swedish_written("") is False
+
+
+def test_swedish_letters_do_not_break_tokenizing() -> None:
+    """å/ä/ö must count as word characters, or Swedish stopwords never match."""
+    assert is_swedish_written("är för på av det " * 10) is True
+
+
+# --- does the ad state Swedish as a requirement? -------------------------------
 
 # --- ads that genuinely rule you out -----------------------------------------
 

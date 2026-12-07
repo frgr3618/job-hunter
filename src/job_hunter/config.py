@@ -61,11 +61,29 @@ class Ranking(BaseModel):
     # A title containing any of these is never dropped by `excluded_titles`, so
     # "Product Manager, Early Career Program" survives a "manager" exclusion.
     excluded_title_exceptions: list[str] = Field(default_factory=list)
+    # Title words that drop a job even when an exception word is present:
+    # "Associate Director" and "Senior Associate" are senior roles, however
+    # early-career "associate" sounds on its own.
+    always_excluded_titles: list[str] = Field(default_factory=list)
+    # Roles you don't want at any level (title only). Unlike `excluded_titles`,
+    # "junior" doesn't rescue these; only `excluded_role_exceptions` does, so a
+    # mixed "Data Scientist / Data Engineer" title can stay.
+    excluded_roles: list[str] = Field(default_factory=list)
+    excluded_role_exceptions: list[str] = Field(default_factory=list)
+    # Titles that are only wanted when the ad is about one of `topic_terms`:
+    # a "Project Coordinator" ad stays only if it mentions AI, ML, etc. Matched
+    # against title + description + company, because the title alone rarely says.
+    titles_needing_topic: list[str] = Field(default_factory=list)
+    topic_terms: list[str] = Field(default_factory=list)
     # If true, drop ads that state Swedish as a requirement. The language the ad
     # is *written* in is ignored — a Swedish-written ad that never demands
     # Swedish is a job you can still take, and those are the least contested.
     # "Svenska är meriterande" counts as a plus, not a requirement, so it stays.
     drop_if_swedish_required: bool = False
+    # If true, also drop ads *written* in Swedish (judged on the ad text, so an
+    # English title on a Swedish ad is caught too). His rule since 2026-12-07:
+    # a Swedish-written ad requires Swedish even when it never says so.
+    drop_swedish_written: bool = False
     # If true, keep only jobs that are remote or in one of `locations`. Jobs with
     # no location at all are kept — we don't drop what we can't measure.
     location_filter: bool = False

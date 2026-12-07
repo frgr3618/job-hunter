@@ -82,25 +82,29 @@ def test_shipped_config_is_valid() -> None:
     assert "consultant" not in config.ranking.negative
     assert "consulting" not in config.ranking.negative
     assert config.ranking.max_age_days == 30
-    assert config.ranking.max_years_experience == 3
-    # Roles chosen 2026-10-21 from the master CV + live Platsbanken counts.
-    # NLP engineer dropped: no openings in Sweden.
+    # His rule (2026-12-07): "0 to 3 is ok, if it gives a number can be 2 at most".
+    assert config.ranking.max_years_experience == 2
+    # Roles revised 2026-12-07: no data engineer / data analyst; analytics
+    # engineer dropped (Platsbanken matched plain "engineer"); coordinator and
+    # junior PM track added.
     assert config.queries == [
         "data scientist",
         "machine learning engineer",
         "AI engineer",
-        "data engineer",
-        "analytics engineer",
         "AI-specialist",
-        "data analyst",
+        "project coordinator",
+        "junior project manager",
+        "associate project manager",
     ]
     # Evaluation shows up inside AI/ML ads rather than as a job title.
     assert config.ranking.positive["evaluation"] > 0
     assert config.ranking.positive["LLM"] > 0
-    # Gothenburg added 2026-10-21, under both spellings the sources use.
-    assert {"Stockholm", "Uppsala", "Remote", "Göteborg", "Gothenburg"} <= set(
-        config.locations
-    )
+    # His rule (2026-12-07): a Swedish-written ad means Swedish is required.
+    assert config.ranking.drop_swedish_written is True
+    assert config.ranking.drop_if_swedish_required is True
+    # Gothenburg removed 2026-12-07: Stockholm/Uppsala, or fully remote.
+    assert {"Stockholm", "Uppsala", "Remote"} <= set(config.locations)
+    assert not {"Göteborg", "Gothenburg"} & set(config.locations)
 
 
 # --- .env handling -----------------------------------------------------------

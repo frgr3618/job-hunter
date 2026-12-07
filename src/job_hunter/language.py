@@ -1,12 +1,15 @@
-"""Detect whether a job ad *requires* Swedish.
+"""Detect whether a job ad requires Swedish, stated or implied.
 
-The ad's own language is deliberately not a filter. Plenty of Swedish-written
-ads are happy with an English-speaking applicant, and dropping them throws away
-the least-contested half of the market — Swedish-domestic employers who get
-fewer international applicants. What actually rules you out is a stated Swedish
-requirement, and that can appear in an English ad just as easily.
+Two separate checks, each behind its own config setting:
 
-So we look for two things together:
+- `is_swedish_written`: the ad is written in Swedish. His rule since 2026-12-07
+  (it reverses the 2026-08-13 design, which kept these ads): "if the title is in
+  swedish, the ad is in swedish, and subsequently swedish is self evident it is
+  gonna be a requirement, even if the job does not say it."
+- `requires_swedish`: the ad *states* Swedish as a requirement, which can
+  appear in an English ad just as easily.
+
+For `requires_swedish` we look for two things together:
 
 1. a mention of *Swedish as a language skill* ("flytande svenska", "fluent in
    Swedish") — not merely the word "svenska", which also shows up in "svenska
@@ -113,3 +116,37 @@ def requires_swedish(text: str) -> bool:
         if not _SOFTENER.search(_context(spans, index)):
             return True  # demanded, with nothing nearby softening it
     return False
+
+
+# --- is the ad written in Swedish? -------------------------------------------
+# Restored from the pre-4f98820 `is_english`, which ran July-August 2026. No
+# language-detection library (extra install + disk): for "English or Swedish?",
+# counting each language's most common function words is accurate enough and
+# fully transparent. Whichever language contributes more of them wins.
+
+_ENGLISH_STOPWORDS = frozenset({
+    "the", "and", "to", "of", "a", "in", "is", "you", "we", "for", "with",
+    "as", "are", "our", "your", "will", "on", "be", "this", "that", "or", "an",
+})
+_SWEDISH_STOPWORDS = frozenset({
+    "och", "att", "är", "för", "med", "som", "en", "ett", "på", "av", "det",
+    "inte", "vi", "du", "till", "den", "har", "om", "kommer", "eller", "hos",
+    "dig", "vår", "vara",
+})
+
+# Words = runs of letters, including the Swedish å/ä/ö.
+_WORD = re.compile(r"[a-zåäö]+")
+
+# Below this many words we can't reliably tell, so we don't drop the ad.
+_MIN_WORDS = 20
+
+
+def is_swedish_written(text: str) -> bool:
+    """True if `text` reads as Swedish. Too-short text counts as not Swedish,
+    so a real job is never dropped on a coin flip; a tie also counts as not."""
+    words = _WORD.findall(text.lower())
+    if len(words) < _MIN_WORDS:
+        return False
+    english_hits = sum(w in _ENGLISH_STOPWORDS for w in words)
+    swedish_hits = sum(w in _SWEDISH_STOPWORDS for w in words)
+    return swedish_hits > english_hits
