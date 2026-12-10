@@ -64,7 +64,9 @@ def test_shipped_config_title_rules(title: str, kept: bool) -> None:
     [
         ("Data Science Internship", "Join our team.", None, False),
         ("Data Science Internship", "This is a paid internship.", None, True),
-        ("Praktik inom data", "Betald praktik i sex månader.", None, True),
+        # English title: since 2026-12-10 a Swedish title ("Praktik inom data") is
+        # dropped by the Swedish rule before the pay check even runs.
+        ("Data Science Internship", "Betald praktik i sex månader.", None, True),
         ("Data Science Internship", "Join our team.", "30 000 SEK/month", True),
         ("Praktik inom AI", "Obetald praktik under våren.", None, False),
         ("Data Science Internship", "Paid internship.", "Unpaid", False),
@@ -578,7 +580,8 @@ def test_topic_gated_title_needs_a_topic_term_in_the_ad() -> None:
         ("Junior Project Manager", AI_TEAM, True),
         ("Trainee Project Manager", AI_TEAM, True),  # trainee still rescues (if paid)
         ("Project Coordinator", AI_TEAM, True),
-        ("Project Coordinator", "Coordinate deliveries on our building sites.", False),
+        # "keep any coordinator" (2026-12-10): no AI mention needed any more.
+        ("Project Coordinator", "Coordinate deliveries on our building sites.", True),
         ("Associate Project Manager", "Run our office move.", False),
         ("Project Manager", AI_TEAM, False),  # manager with no early-career word
         ("Associate Director", "", False),
@@ -599,13 +602,13 @@ def test_shipped_config_2026_12_title_rules(title: str, description: str, kept: 
     assert (len(rank([job], config)) == 1) is kept
 
 
-def test_shipped_config_keeps_remote_but_not_hybrid_gothenburg_jobs() -> None:
-    """Gothenburg removed 2026-12-07: hybrid/on-site there is out, fully remote
-    from anywhere in Sweden is still in."""
+def test_shipped_config_drops_gothenburg_jobs_remote_or_not() -> None:
+    """Gothenburg removed 2026-12-07; remote removed 2026-12-10, so a remote
+    job registered in Göteborg is out too."""
     config = Config.load(Path("config.yaml"))
     hybrid = make_job(location="Göteborg, Västra Götalands län", source_id="1")
     remote = make_job(location="Göteborg, Västra Götalands län", remote=True, source_id="2")
-    assert rank([hybrid, remote], config) == [remote]
+    assert rank([hybrid, remote], config) == []
 
 
 @pytest.mark.parametrize(
@@ -676,3 +679,64 @@ def test_shipped_config_years_rules_2026_12(description: str, kept: bool) -> Non
     config = Config.load(Path("config.yaml"))
     job = make_job(title="AI Engineer", description=description, location="Stockholm")
     assert (len(rank([job], config)) == 1) is kept
+
+
+# --- rules decided 2026-12-10 -----------------------------------------------
+# His words: "30 days? ... 2 weeks at most most most. keep any coordinator,
+# remove remote. can be uppsala or stockholm, in presens or hybrid".
+
+
+def test_remote_only_counts_when_remote_is_a_wanted_location() -> None:
+    rules = cfg(locations=["Stockholm", "Uppsala"], location_filter=True)
+    away = make_job(location="Göteborg, Västra Götalands län", remote=True, source_id="1")
+    home = make_job(location="Stockholm, Stockholms län", remote=True, source_id="2")
+    assert rank([away, home], rules) == [home]
+
+
+@pytest.mark.parametrize(
+    ("location", "remote", "kept"),
+    [
+        ("Stockholm, Stockholms län", False, True),
+        ("Solna, Stockholms län", False, True),
+        ("Uppsala, Uppsala län", False, True),
+        ("Malmö, Skåne län", True, False),
+        ("Kiruna, Norrbottens län", True, False),
+    ],
+)
+def test_shipped_config_stockholm_or_uppsala_only(location: str, remote: bool, kept: bool) -> None:
+    config = Config.load(Path("config.yaml"))
+    job = make_job(location=location, remote=remote)
+    assert (len(rank([job], config)) == 1) is kept
+
+
+def test_shipped_config_gives_no_points_for_remote() -> None:
+    config = Config.load(Path("config.yaml"))
+    job = make_job(location="Stockholm", remote=True, description="Fully remote role.")
+    assert not any("remote" in reason for reason in rank([job], config)[0].score_reasons)
+
+
+def test_shipped_config_drops_ads_older_than_14_days() -> None:
+    config = Config.load(Path("config.yaml"))
+    fresh = make_job(location="Stockholm", posted_at=days_ago(10), source_id="1")
+    stale = make_job(location="Stockholm", posted_at=days_ago(16), source_id="2")
+    assert rank([fresh, stale], config) == [fresh]
+
+
+@pytest.mark.parametrize(
+    "title", ["Project Coordinator", "Logistics Coordinator", "Event Coordinator"]
+)
+def test_shipped_config_keeps_any_coordinator(title: str) -> None:
+    config = Config.load(Path("config.yaml"))
+    job = make_job(title=title, description="Coordinate deliveries on our sites.",
+                   location="Stockholm")
+    assert len(rank([job], config)) == 1
+
+
+def test_shipped_config_drops_swedish_titles_even_without_ad_text() -> None:
+    """LinkedIn ads have no text, so the title has to decide."""
+    config = Config.load(Path("config.yaml"))
+    swedish = make_job(title="Projektkoordinator inom industri", location="Stockholm",
+                       source="linkedin", source_id="1")
+    english = make_job(title="Applied AI Engineer", location="Stockholm",
+                       source="linkedin", source_id="2")
+    assert rank([swedish, english], config) == [english]

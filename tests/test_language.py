@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from job_hunter.language import is_swedish_written, requires_swedish
+from job_hunter.language import has_swedish_title, is_swedish_written, requires_swedish
 
 # --- is the ad written in Swedish? (restored from pre-4f98820 is_english) -----
 
@@ -54,6 +54,58 @@ def test_empty_text_is_not_swedish_written() -> None:
 def test_swedish_letters_do_not_break_tokenizing() -> None:
     """å/ä/ö must count as word characters, or Swedish stopwords never match."""
     assert is_swedish_written("är för på av det " * 10) is True
+
+
+# --- is the TITLE Swedish? (2026-12-10) ---------------------------------------
+# LinkedIn ads arrive with no text at all, so the title is all there is. His
+# rule: "if the title is in swedish, the ad is in swedish".
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        # The bottom of his live list on 2026-12-10, all LinkedIn, no text.
+        "AI-Utvecklare",
+        "Projektkoordinator inom industri",
+        "Projektkoordinator till nytt Centrum för medicinsk strålning",
+        "Kvalitetssamordnare Projekt till Cramo",
+        "Projektledare",
+        "Kund- och affärssamordnare till Södertörns Fjärrvärme",
+        "Projektledare Innovation & Portfolio",
+        # English job name, Swedish wording (how Swedish recruiters write titles).
+        "Data Scientist till Olink",
+        "Data Engineer inom Data & AI",
+        # Missed by the first test word list, added after the history check.
+        "Cybersäkerhetsrådgivare – Cybersäkerhet & kommunikation",
+        "Postdoktor i AI-driven spatial biologi i den mänskliga tarmen",
+        "Prisaktuarie, Företagsmarknad",
+        # Slipped through the first live stats run (2026-12-10).
+        "Bioinformatiker, tidsbegränsad",
+        "Statistiker",
+        "Analyst, vikariat",
+    ],
+)
+def test_swedish_titles_are_detected(title: str) -> None:
+    assert has_swedish_title(title) is True
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Applied AI Engineer",
+        "Data Scientist",
+        "Machine Learning Engineer, Malmö",  # å/ä/ö in a city name is not Swedish
+        "AI Engineer, Södertälje",
+        "Medical Data Scientist",  # "med" only counts as a whole word
+        "Software Engineer - Machine Learning or Computer Vision",
+        "Junior Cloud RAN Layer 1 SW Developer",
+        "Research Engineer in Robotics, Perception and Learning",
+        "Associate Project Manager",
+        "Project Coordinator",
+    ],
+)
+def test_english_titles_are_not_flagged(title: str) -> None:
+    assert has_swedish_title(title) is False
 
 
 # --- does the ad state Swedish as a requirement? -------------------------------

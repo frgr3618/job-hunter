@@ -81,7 +81,8 @@ def test_shipped_config_is_valid() -> None:
     assert "consulting" not in config.ranking.excluded
     assert "consultant" not in config.ranking.negative
     assert "consulting" not in config.ranking.negative
-    assert config.ranking.max_age_days == 30
+    # His rule (2026-12-10): "2 weeks at most most most".
+    assert config.ranking.max_age_days == 14
     # His rule (2026-12-07): "0 to 3 is ok, if it gives a number can be 2 at most".
     assert config.ranking.max_years_experience == 2
     # Roles revised 2026-12-07: no data engineer / data analyst; analytics
@@ -102,8 +103,9 @@ def test_shipped_config_is_valid() -> None:
     # His rule (2026-12-07): a Swedish-written ad means Swedish is required.
     assert config.ranking.drop_swedish_written is True
     assert config.ranking.drop_if_swedish_required is True
-    # Gothenburg removed 2026-12-07: Stockholm/Uppsala, or fully remote.
-    assert {"Stockholm", "Uppsala", "Remote"} <= set(config.locations)
+    # His rule (2026-12-10): Stockholm or Uppsala only, on-site or hybrid.
+    # Gothenburg removed 2026-12-07, remote removed 2026-12-10.
+    assert config.locations == ["Stockholm", "Uppsala"]
     assert not {"Göteborg", "Gothenburg"} & set(config.locations)
 
 

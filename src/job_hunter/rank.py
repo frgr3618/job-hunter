@@ -18,7 +18,7 @@ from functools import lru_cache
 
 from .config import Blend, Config
 from .experience import required_years, seniority_gap
-from .language import is_swedish_written, requires_swedish
+from .language import has_swedish_title, is_swedish_written, requires_swedish
 from .models import Job
 
 # Terms that flag a consultancy/staffing role. Matched anywhere in title,
@@ -70,8 +70,10 @@ def rank(jobs: list[Job], config: Config) -> list[Job]:
             f"{job.title} {job.description}"
         ):
             continue
-        if ranking.drop_swedish_written and is_swedish_written(
-            f"{job.title} {job.description}"
+        # Swedish ad text, or a Swedish title (LinkedIn ads have no text at all).
+        if ranking.drop_swedish_written and (
+            is_swedish_written(f"{job.title} {job.description}")
+            or has_swedish_title(job.title)
         ):
             continue
         if ranking.location_filter and _wrong_location(job, config):
@@ -163,17 +165,23 @@ def _wrong_location(job: Job, config: Config) -> bool:
     """True if taking this job would mean showing up at an office you can't reach.
 
     The rule: a wanted city (on-site or hybrid, doesn't matter), or fully remote
-    with no office anywhere. Everything else goes — a hybrid role in Göteborg is
-    a Göteborg job however few days a week it asks for.
+    with no office anywhere, but remote only when "Remote" is in `locations`
+    (he removed it 2026-12-10: Stockholm or Uppsala only). Everything else goes:
+    a hybrid role in Göteborg is a Göteborg job however few days it asks for.
 
     When the location field is blank we read the ad text instead of guessing;
     an unnamed city is not an excuse to show a job you can't take.
     """
-    if job.remote:  # remote.py already rejects hybrid/on-site wording
+    if job.remote and _wants_remote(config):  # remote.py rejects hybrid wording
         return False
     if job.location.strip():
         return not _matches_location(job, config)
     return not _mentions_wanted_location(job, config)
+
+
+def _wants_remote(config: Config) -> bool:
+    """True if "Remote" is one of the configured locations."""
+    return any(wanted.lower() == "remote" for wanted in config.locations)
 
 
 def _mentions_wanted_location(job: Job, config: Config) -> bool:

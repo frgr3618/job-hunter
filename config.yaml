@@ -17,14 +17,13 @@ queries:
   - "junior project manager"
   - "associate project manager"
 
-# Preferred locations. Used as a location-match boost.
-# "Remote" is treated specially (matches remote-flagged / remote-mentioning jobs).
-# His rule (2026-12-07): on-site or hybrid in Stockholm or Uppsala, or fully
-# remote anywhere in Sweden. Gothenburg removed.
+# Where jobs may be. His rule (2026-12-10): "can be uppsala or stockholm, in
+# presens or hybrid". Gothenburg removed 2026-12-07, remote removed 2026-12-10.
+# ("Stockholms län" contains "Stockholm", so Solna/Södertälje pass too.)
+# Adding "Remote" back would let fully remote jobs from anywhere in again.
 locations:
   - "Stockholm"
   - "Uppsala"
-  - "Remote"
 
 # How the final 0-100 score blends the three signals. Weights are renormalized
 # automatically if a signal is unavailable (e.g. no CV yet, or no trained model).
@@ -66,7 +65,6 @@ ranking:
     # Evaluation work lives inside AI/ML ads, not in job titles (2026-10-21).
     evaluation: 8
     LLM: 8
-    remote: 6
   # Terms that lower the keyword score (weight subtracted), matched in title,
   # description, OR company name. (senior/lead moved to excluded_titles.
   # Consultancies are fine since 2026-10-14: not penalized here, only tagged
@@ -86,9 +84,10 @@ ranking:
   # Drop ads WRITTEN in Swedish too (his rule, 2026-12-07; until then they were
   # kept): "if the title is in swedish, the ad is in swedish, and subsequently
   # swedish is self evident it is gonna be a requirement, even if the job does
-  # not say it." Judged on the ad text, so English titles on Swedish ads go too.
+  # not say it." Judged on the ad text AND, since 2026-12-10, the title alone
+  # (LinkedIn ads come with no text, so the title is all there is).
   drop_swedish_written: true
-  # Only show jobs you could actually take: remote, or in `locations` above.
+  # Only show jobs you could actually take: in `locations` above.
   # ("Stockholms län" contains "Stockholm", so Solna/Södertälje pass too.)
   location_filter: true
   # Years of experience you can claim. Ads asking for more are REMOVED (his rule,
@@ -139,11 +138,10 @@ ranking:
   # ...unless the title also names a wanted role ("Data Scientist / Data Engineer").
   excluded_role_exceptions:
     - "data scientist"
-  # Coordinator / project manager ads stay only if the ad (title, text or
-  # company) mentions one of topic_terms: he wants these roles only around
-  # AI, ML or data science (2026-12-07). Titles rarely say it; the ad text does.
+  # Project manager ads stay only if the ad (title, text or company) mentions
+  # one of topic_terms (2026-12-07). Coordinators were freed 2026-12-10, his
+  # words: "keep any coordinator".
   titles_needing_topic:
-    - coordinator
     - "project manager"
     - "project management"
   topic_terms:
@@ -162,9 +160,10 @@ ranking:
   # Linear recency boost applied within this many days of posting.
   recency_days: 30
   # Hard cutoff: drop any posting older than this many days (0 = keep all ages).
-  max_age_days: 30
-  # Boost applied to remote roles.
-  remote_boost: 10
+  # His rule (2026-12-10): "2 weeks at most most most".
+  max_age_days: 14
+  # Boost applied to remote roles. 0 since 2026-12-10: remote is not wanted.
+  remote_boost: 0
 
 # Per-source limits.
 sources:

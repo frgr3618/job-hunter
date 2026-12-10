@@ -150,3 +150,36 @@ def is_swedish_written(text: str) -> bool:
     english_hits = sum(w in _ENGLISH_STOPWORDS for w in words)
     swedish_hits = sum(w in _SWEDISH_STOPWORDS for w in words)
     return swedish_hits > english_hits
+
+
+# --- is the TITLE Swedish? ---------------------------------------------------
+# LinkedIn ads arrive with no text (see sources/jobspy_source.py), so for them
+# the title is all there is. His rule (2026-12-10): "if the title is in
+# swedish, the ad is in swedish". Tested against all 1326 titles job-hunter had
+# published by then: no English title was flagged.
+#
+# Swedish job words, matched INSIDE words too because Swedish glues them on:
+# "Kvalitetssamordnare", "Projektledare", "AI-Utvecklare". None of these
+# strings occurs in English job titles.
+_SWEDISH_TITLE_WORDS = (
+    "koordinator", "samordnare", "ledare", "utvecklare", "ingenjör", "analytiker",
+    "konsult", "handläggare", "utredare", "medarbetare", "tekniker", "säljare",
+    "doktorand", "postdoktor", "forskare", "assistent", "praktikant", "ansvarig",
+    "förvaltare", "arkitekt", "rådgivare", "aktuarie", "informatiker", "statistiker",
+    # Swedish for a temporary job, often tacked onto a title.
+    "tidsbegränsad", "vikariat", "visstid",
+)
+# Swedish small words, whole words only ("med" yes, "Medical" no). Swedish
+# recruiters write "Data Scientist till Olink", "Data Engineer inom AI".
+# Not å/ä/ö: English titles name cities like Malmö and Södertälje.
+_SWEDISH_TITLE_SMALL_WORDS = re.compile(
+    r"(?<![a-zåäö])(?:till|inom|och|för|med|hos|söker|på|av|vi|du|är|som|ett)(?![a-zåäö])"
+)
+
+
+def has_swedish_title(title: str) -> bool:
+    """True if the job title is written in Swedish."""
+    low = title.lower()
+    return any(word in low for word in _SWEDISH_TITLE_WORDS) or bool(
+        _SWEDISH_TITLE_SMALL_WORDS.search(low)
+    )
