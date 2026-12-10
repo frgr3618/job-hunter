@@ -57,6 +57,7 @@ class Jobspy(Source):
                         country_indeed=cfg.country_indeed,
                         results_wanted=cfg.results_wanted,
                         hours_old=cfg.hours_old,
+                        linkedin_fetch_description=cfg.linkedin_fetch_description,
                     )
                 except Exception as exc:  # noqa: BLE001 - one bad (site, query) shouldn't kill the run
                     log.warning("jobspy %s/%r failed: %s", site, query, exc)
@@ -66,18 +67,20 @@ class Jobspy(Source):
                     continue
                 log.info("jobspy %s/%r -> %d hits", site, query, len(df))
                 jobs.extend(self._to_job(row) for row in df.to_dict("records"))
+        if cfg.linkedin_fetch_description:
+            _report_linkedin_text(jobs)
         return jobs
 
     def _to_job(self, row: dict[str, Any]) -> Job:
         """Map one jobspy result row onto our normalized `Job`."""
-        title = str(row.get("title") or "")
-        description = str(row.get("description") or "")
+        title = _text(row.get("title"))
+        description = _text(row.get("description"))
         return Job(
             source=str(row.get("site") or self.name),
             source_id=str(row.get("id") or row.get("job_url") or ""),
             title=title,
-            company=str(row.get("company") or ""),
-            location=str(row.get("location") or ""),
+            company=_text(row.get("company")),
+            location=_text(row.get("location")),
             # jobspy's own is_remote is a naive "remote" substring check on every
             # site (same false-positive problem remote.py's looks_remote() exists
             # to avoid) — ignored in favor of our own detector, for consistency
@@ -88,6 +91,46 @@ class Jobspy(Source):
             posted_at=_parse_posted(row.get("date_posted")),
             salary=_salary(row),
         )
+
+
+def _text(value: Any) -> str:
+    """A text field as a string, with "missing" as "" in every form.
+
+    jobspy builds one table per ad, drops each table's empty columns, then
+    joins them, so a field one ad lacks but another has arrives as NaN, not
+    None. NaN is truthy and str(NaN) is "nan": without this, a LinkedIn ad
+    whose page was blocked would be stored with the text "nan".
+    """
+    if value is None:
+        return ""
+    try:
+        if pd.isna(value):
+            return ""
+    except (TypeError, ValueError):
+        pass
+    return str(value)
+
+
+def _report_linkedin_text(jobs: list[Job]) -> None:
+    """Log how many LinkedIn ads came back without text.
+
+    jobspy raises no error when LinkedIn blocks a job page: it returns the ad
+    with no text, which is then ranked on its title alone. This count is the
+    only place that shows up in the daily run's log.
+    """
+    linkedin = [job for job in jobs if job.source == "linkedin"]
+    if not linkedin:
+        return
+    missing = sum(1 for job in linkedin if not job.description.strip())
+    if missing:
+        log.warning(
+            "%d of %d LinkedIn ads came back without text (LinkedIn may be "
+            "blocking job pages); those are ranked on their title alone",
+            missing,
+            len(linkedin),
+        )
+    else:
+        log.info("all %d LinkedIn ads came back with text", len(linkedin))
 
 
 def _parse_posted(value: Any) -> datetime | None:

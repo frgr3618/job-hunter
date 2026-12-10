@@ -740,3 +740,50 @@ def test_shipped_config_drops_swedish_titles_even_without_ad_text() -> None:
     english = make_job(title="Applied AI Engineer", location="Stockholm",
                        source="linkedin", source_id="2")
     assert rank([swedish, english], config) == [english]
+
+
+# --- Evaluation points (his decision 2026-12-10) ------------------------------
+# Evaluation is his strongest evidence (evaluation frameworks, LLM-as-judge,
+# ground truth, annotation). That work sits inside AI/ML ads, not in titles,
+# so it earns points instead of being a search term.
+
+
+@pytest.mark.parametrize(
+    ("description", "reason"),
+    [
+        ("You will own the evaluation of our LLM features.", "evaluation +15"),
+        ("Build evals for our legal assistant.", "evals +15"),
+        ("Experience with LLM-as-a-judge setups.", "LLM-as-a-judge +15"),
+        ("We use LLM-as-judge scoring on every release.", "LLM-as-judge +15"),
+        ("Using an LLM as a judge to grade answers.", "LLM as a judge +15"),
+        ("Create ground truth datasets with experts.", "ground truth +10"),
+        ("Design human-in-the-loop review flows.", "human-in-the-loop +10"),
+        ("Keep a human in the loop on edge cases.", "human in the loop +10"),
+        ("Coordinate annotation across markets.", "annotation +10"),
+        ("Run data labelling with our vendors.", "labelling +10"),
+        ("Own the data labeling pipeline.", "labeling +10"),
+    ],
+)
+def test_shipped_config_gives_points_for_evaluation_work(
+    description: str, reason: str
+) -> None:
+    config = Config.load(Path("config.yaml"))
+    job = make_job(description=description, location="Stockholm")
+    assert reason in rank([job], config)[0].score_reasons
+
+
+def test_shipped_config_evaluation_word_in_title_counts_double() -> None:
+    config = Config.load(Path("config.yaml"))
+    job = make_job(title="Annotation Coordinator", location="Stockholm")
+    assert "title: annotation +20" in rank([job], config)[0].score_reasons
+
+
+def test_shipped_config_gives_no_points_for_qa() -> None:
+    """His decision 2026-12-10: in tech ads QA / quality assurance almost
+    always means software testing, not data or AI quality."""
+    config = Config.load(Path("config.yaml"))
+    job = make_job(
+        description="QA and quality assurance of our web app.", location="Stockholm"
+    )
+    reasons = rank([job], config)[0].score_reasons
+    assert not any("qa" in r.lower() or "quality" in r.lower() for r in reasons)

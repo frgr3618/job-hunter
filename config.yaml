@@ -62,9 +62,22 @@ ranking:
     pytorch: 8
     mlops: 8
     nlp: 8
-    # Evaluation work lives inside AI/ML ads, not in job titles (2026-10-21).
-    evaluation: 8
     LLM: 8
+    # Evaluation work lives inside AI/ML ads, not in job titles (2026-10-21).
+    # Raised 2026-12-10: his strongest evidence (evaluation frameworks,
+    # LLM-as-judge, ground truth, annotation). Whole words, so each spelling
+    # is listed. Not "QA" / "quality assurance": software testing in tech ads.
+    evaluation: 15
+    evals: 15
+    "LLM-as-a-judge": 15
+    "LLM-as-judge": 15
+    "LLM as a judge": 15
+    "ground truth": 10
+    "human-in-the-loop": 10
+    "human in the loop": 10
+    annotation: 10
+    labelling: 10
+    labeling: 10
   # Terms that lower the keyword score (weight subtracted), matched in title,
   # description, OR company name. (senior/lead moved to excluded_titles.
   # Consultancies are fine since 2026-10-14: not penalized here, only tagged
@@ -177,3 +190,7 @@ sources:
     hours_old: 72         # only scrape postings from the last 3 days
     country_indeed: "Sweden"
     location: "Sweden"
+    # Open each LinkedIn ad's page to get its text (2026-12-10). Off, LinkedIn
+    # gives title, company and place only. One extra request per LinkedIn ad;
+    # set to false if LinkedIn starts blocking (the run log will say so).
+    linkedin_fetch_description: true

@@ -129,6 +129,11 @@ class JobspySource(BaseModel):
     hours_old: int | None = 72  # freshness filter; also caps request volume
     country_indeed: str = "Sweden"  # jobspy defaults this to "usa" if unset
     location: str = "Sweden"
+    # Open each LinkedIn ad's own page to get its text. jobspy's default is
+    # False, which returns search-result cards only (title, company, place),
+    # so until 2026-12-10 every LinkedIn ad was ranked on its title alone.
+    # Costs one extra request per LinkedIn ad; set False if LinkedIn blocks.
+    linkedin_fetch_description: bool = True
 
 
 class Sources(BaseModel):
