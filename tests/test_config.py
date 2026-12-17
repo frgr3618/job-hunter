@@ -103,8 +103,17 @@ def test_shipped_config_is_valid() -> None:
     # Evaluation shows up inside AI/ML ads rather than as a job title.
     assert config.ranking.positive["evaluation"] > 0
     assert config.ranking.positive["LLM"] > 0
-    # His rule (2026-12-07): a Swedish-written ad means Swedish is required.
-    assert config.ranking.drop_swedish_written is True
+    # 2026-12-17: Swedish-written ads are kept (badged, 15 points lower); only
+    # ads that state Swedish is required are dropped.
+    assert config.ranking.drop_swedish_written is False
+    assert config.ranking.swedish_ad_penalty == 15
+    # 2026-12-17: "indeed and linkedin can be last 10 days".
+    assert config.sources.jobspy.hours_old == 240
+    # 2026-12-17: manager and associate partner are no longer knockouts, and
+    # project managers no longer need AI in the ad.
+    assert "manager" not in config.ranking.excluded_titles
+    assert "associate partner" not in config.ranking.always_excluded_titles
+    assert config.ranking.titles_needing_topic == []
     assert config.ranking.drop_if_swedish_required is True
     # His rule (2026-12-10): Stockholm or Uppsala only, on-site or hybrid.
     # Gothenburg removed 2026-12-07, remote removed 2026-12-10.

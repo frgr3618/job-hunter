@@ -41,7 +41,9 @@ def test_title_exception_overrides_an_excluded_title_word() -> None:
 @pytest.mark.parametrize(
     ("title", "kept"),
     [
-        ("Data Science Manager", False),
+        # "manager" freed 2026-12-17 (his words: platforms match title words
+        # literally, many entry-level project manager ads have no junior word).
+        ("Data Science Manager", True),
         ("Chef för AI och data", False),
         ("AI Architect", False),
         ("Director of Data", False),
@@ -582,8 +584,9 @@ def test_topic_gated_title_needs_a_topic_term_in_the_ad() -> None:
         ("Project Coordinator", AI_TEAM, True),
         # "keep any coordinator" (2026-12-10): no AI mention needed any more.
         ("Project Coordinator", "Coordinate deliveries on our building sites.", True),
-        ("Associate Project Manager", "Run our office move.", False),
-        ("Project Manager", AI_TEAM, False),  # manager with no early-career word
+        # 2026-12-17: manager freed and the AI requirement for PMs removed.
+        ("Associate Project Manager", "Run our office move.", True),
+        ("Project Manager", AI_TEAM, True),
         ("Associate Director", "", False),
         ("Senior Associate", "", False),
         ("VP AI Ventures", "", False),
@@ -655,12 +658,17 @@ def test_swedish_written_ads_are_kept_when_the_setting_is_off() -> None:
     assert len(rank([make_job(description=SWEDISH_TEXT)], cfg())) == 1
 
 
-def test_shipped_config_drops_swedish_written_ads() -> None:
+def test_shipped_config_keeps_swedish_written_ads_below_english_ones() -> None:
+    """2026-12-17: dropping every Swedish-written ad also killed jobs that work
+    in English. Kept now, badged, and pushed down (an ad that STATES Swedish is
+    required is still dropped)."""
     config = Config.load(Path("config.yaml"))
     swedish = make_job(title="Projektkoordinator", description=SWEDISH_TEXT,
                        location="Stockholm", source_id="1")
     english = make_job(description=ENGLISH_TEXT, location="Stockholm", source_id="2")
-    assert rank([swedish, english], config) == [english]
+    ranked = rank([swedish, english], config)
+    assert ranked == [english, swedish]
+    assert ranked[1].is_swedish_ad and not ranked[0].is_swedish_ad
 
 
 @pytest.mark.parametrize(
@@ -732,14 +740,16 @@ def test_shipped_config_keeps_any_coordinator(title: str) -> None:
     assert len(rank([job], config)) == 1
 
 
-def test_shipped_config_drops_swedish_titles_even_without_ad_text() -> None:
-    """LinkedIn ads have no text, so the title has to decide."""
+def test_shipped_config_badges_swedish_titles_even_without_ad_text() -> None:
+    """LinkedIn ads on GitHub often have no text, so the title has to decide."""
     config = Config.load(Path("config.yaml"))
     swedish = make_job(title="Projektkoordinator inom industri", location="Stockholm",
                        source="linkedin", source_id="1")
     english = make_job(title="Applied AI Engineer", location="Stockholm",
                        source="linkedin", source_id="2")
-    assert rank([swedish, english], config) == [english]
+    ranked = rank([swedish, english], config)
+    assert ranked == [english, swedish]
+    assert ranked[1].is_swedish_ad
 
 
 # --- Evaluation points (his decision 2026-12-10) ------------------------------
@@ -787,3 +797,82 @@ def test_shipped_config_gives_no_points_for_qa() -> None:
     )
     reasons = rank([job], config)[0].score_reasons
     assert not any("qa" in r.lower() or "quality" in r.lower() for r in reasons)
+
+
+# --- rules decided 2026-12-17 -----------------------------------------------
+# His words: "remove associate partner from knockout filters", "remove manager
+# from knockout list", "any project manager is fine", "indeed and linkedin can
+# be last 10 days", Swedish ads that work in English must not be killed
+# ("find the best way yourself": kept, badged, pushed down), blank location
+# with no text can't be judged (kept, badged), Indeed county codes "fix".
+
+
+@pytest.mark.parametrize(
+    "title",
+    ["Associate Partner, Data & AI", "Project Manager", "Product Manager",
+     "IT Project Manager", "Data Science Manager"],
+)
+def test_shipped_config_keeps_manager_and_associate_partner_titles(title: str) -> None:
+    config = Config.load(Path("config.yaml"))
+    job = make_job(title=title, description="Run our office move.", location="Stockholm")
+    assert len(rank([job], config)) == 1
+
+
+@pytest.mark.parametrize("title", ["Senior Project Manager", "Project Manager Lead",
+                                   "Associate Director"])
+def test_shipped_config_still_drops_senior_and_lead_titles(title: str) -> None:
+    config = Config.load(Path("config.yaml"))
+    assert rank([make_job(title=title, location="Stockholm")], config) == []
+
+
+def test_swedish_ad_penalty_lowers_the_score_and_says_why() -> None:
+    rules = cfg(swedish_ad_penalty=15)
+    english = rank([make_job(description=ENGLISH_TEXT)], rules)[0]
+    swedish = rank([make_job(description=SWEDISH_TEXT)], rules)[0]
+    assert english.score - swedish.score == pytest.approx(15)
+    assert "swedish ad -15" in swedish.score_reasons
+    assert swedish.is_swedish_ad and not english.is_swedish_ad
+
+
+def test_swedish_ad_penalty_never_goes_below_zero() -> None:
+    job = rank([make_job(description=SWEDISH_TEXT)], cfg(swedish_ad_penalty=500))[0]
+    assert job.score == 0
+
+
+def test_stated_swedish_requirement_still_drops_the_job_in_shipped_config() -> None:
+    config = Config.load(Path("config.yaml"))
+    job = make_job(description="Fluent Swedish is required for this role.",
+                   location="Stockholm")
+    assert rank([job], config) == []
+
+
+def test_blank_location_and_no_text_is_kept_with_city_unknown() -> None:
+    """GitHub gets LinkedIn ads with no text; with no location either there is
+    nothing to judge, so keep it and say so (Sellpy ML Engineer, 2026-12-17)."""
+    job = make_job(location="", description="", source="linkedin")
+    ranked = rank([job], strict())
+    assert len(ranked) == 1
+    assert ranked[0].city_unknown
+
+
+def test_known_location_is_not_city_unknown() -> None:
+    ranked = rank([make_job(location="Stockholm, Stockholms län")], strict())
+    assert not ranked[0].city_unknown
+
+
+@pytest.mark.parametrize(
+    ("location", "kept"),
+    [
+        ("Solna, AB, SE", True),       # AB = Stockholms län
+        ("Stockholm, AB, SE", True),
+        ("Sundbyberg, AB, SE", True),
+        ("Uppsala, C, SE", True),      # C = Uppsala län
+        ("C, SE", True),
+        ("Göteborg, O, SE", False),    # O = Västra Götaland
+        ("Lund, M, SE", False),
+    ],
+)
+def test_shipped_config_reads_indeed_county_codes(location: str, kept: bool) -> None:
+    config = Config.load(Path("config.yaml"))
+    job = make_job(location=location, source="indeed")
+    assert (len(rank([job], config)) == 1) is kept

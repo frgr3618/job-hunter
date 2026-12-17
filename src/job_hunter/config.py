@@ -84,6 +84,10 @@ class Ranking(BaseModel):
     # English title on a Swedish ad is caught too). His rule since 2026-12-07:
     # a Swedish-written ad requires Swedish even when it never says so.
     drop_swedish_written: bool = False
+    # Points taken off the final score of a Swedish-written ad (text or title)
+    # that is kept, so English ads rank above comparable Swedish ones. Used when
+    # drop_swedish_written is false (his choice 2026-12-17). 0 = no push-down.
+    swedish_ad_penalty: float = 0.0
     # If true, keep only jobs that are remote or in one of `locations`. Jobs with
     # no location at all are kept — we don't drop what we can't measure.
     location_filter: bool = False

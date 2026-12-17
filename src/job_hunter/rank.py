@@ -78,6 +78,10 @@ def rank(jobs: list[Job], config: Config) -> list[Job]:
             continue
         if ranking.location_filter and _wrong_location(job, config):
             continue
+        job.is_swedish_ad = is_swedish_written(
+            f"{job.title} {job.description}"
+        ) or has_swedish_title(job.title)
+        job.city_unknown = _city_unknown(job)
         job.years_required = required_years(f"{job.title} {job.description}")
         gap = _experience_gap(job, config)
         if gap and ranking.drop_over_experience:
@@ -92,6 +96,9 @@ def rank(jobs: list[Job], config: Config) -> list[Job]:
     _assign_norms(kept)
     for job in kept:
         job.score = _blend(job, config.blend)
+        if job.is_swedish_ad and ranking.swedish_ad_penalty:
+            job.score = max(0.0, job.score - ranking.swedish_ad_penalty)
+            job.score_reasons.append(f"swedish ad -{ranking.swedish_ad_penalty:g}")
     kept.sort(key=lambda j: j.score, reverse=True)
     return kept
 
@@ -170,13 +177,22 @@ def _wrong_location(job: Job, config: Config) -> bool:
     a hybrid role in Göteborg is a Göteborg job however few days it asks for.
 
     When the location field is blank we read the ad text instead of guessing;
-    an unnamed city is not an excuse to show a job you can't take.
+    an unnamed city is not an excuse to show a job you can't take. But when
+    there is no text either (LinkedIn ads on GitHub, 2026-12-17) there is
+    nothing to judge, so the job stays and is badged `city_unknown`.
     """
     if job.remote and _wants_remote(config):  # remote.py rejects hybrid wording
         return False
     if job.location.strip():
         return not _matches_location(job, config)
+    if _city_unknown(job):
+        return False
     return not _mentions_wanted_location(job, config)
+
+
+def _city_unknown(job: Job) -> bool:
+    """True when neither the location field nor any ad text can tell the city."""
+    return not job.location.strip() and not job.description.strip()
 
 
 def _wants_remote(config: Config) -> bool:
@@ -341,6 +357,12 @@ def _recency_boost(job: Job, recency_days: int) -> float:
     return RECENCY_MAX * (1 - age_days / recency_days)
 
 
+# Indeed names the county by its letter code, not its name: "Solna, AB, SE"
+# is Solna in Stockholms län. Found 2026-12-17: Saab and SEB ads in Solna were
+# dropped as "wrong city". Codes are the official Swedish county letters.
+_INDEED_COUNTY_CODES = {"stockholm": "AB", "uppsala": "C"}
+
+
 def _matches_location(job: Job, config: Config) -> bool:
     """True if any configured non-remote location appears in the job's location."""
     location = job.location.lower()
@@ -349,6 +371,13 @@ def _matches_location(job: Job, config: Config) -> bool:
         if w == "remote":
             continue
         if w in location:
+            return True
+        code = _INDEED_COUNTY_CODES.get(w)
+        if (
+            code
+            and job.source == "indeed"
+            and re.search(rf"(?:^|,\s*){code},\s*SE$", job.location.strip())
+        ):
             return True
     return False
 

@@ -94,20 +94,26 @@ ranking:
   # Drop ads that STATE Swedish as a requirement, even when written in English.
   # "Svenska är meriterande" is a plus, not a requirement, so those stay.
   drop_if_swedish_required: true
-  # Drop ads WRITTEN in Swedish too (his rule, 2026-12-07; until then they were
-  # kept): "if the title is in swedish, the ad is in swedish, and subsequently
-  # swedish is self evident it is gonna be a requirement, even if the job does
-  # not say it." Judged on the ad text AND, since 2026-12-10, the title alone
-  # (LinkedIn ads come with no text, so the title is all there is).
-  drop_swedish_written: true
+  # Ads WRITTEN in Swedish (text, or the title when there is no text). Dropped
+  # 2026-12-07 to 2026-12-17; that also killed Swedish ads for jobs that work in
+  # English (19 kept-worthy ads in the 2026-12-17 report). Now KEPT, badged
+  # "Swedish ad" in the viewer and pushed down swedish_ad_penalty points, so
+  # English ads rank above comparable Swedish ones. Ads that STATE Swedish is
+  # required are still dropped by drop_if_swedish_required above.
+  drop_swedish_written: false
+  swedish_ad_penalty: 15
   # Only show jobs you could actually take: in `locations` above.
-  # ("Stockholms län" contains "Stockholm", so Solna/Södertälje pass too.)
+  # ("Stockholms län" contains "Stockholm", so Solna/Södertälje pass too; Indeed's
+  # county codes "AB" = Stockholms län and "C" = Uppsala län count too.)
+  # An ad with no location AND no text can't be checked: kept, badged "city unknown".
   location_filter: true
   # Years of experience you can claim. Ads asking for more are REMOVED (his rule,
   # 2026-12-07: "0 to 3 is ok, if it gives a number can be 2 at most"; was 3).
   # Ads that state no years are kept. When an ad names several figures the
-  # smallest counts, so "2-4 years" is 2 (kept) and "3-5 years" is 3 (dropped).
+  # LARGEST counts, even a "nice to have" (his rule 2026-12-07); a range counts
+  # by its low end, so "2-4 years" is 2 (kept) and "3-5 years" is 3 (dropped).
   # "0-3 years" reads as unstated (0 is below the plausible range) and is kept.
+  # "Several / many years" counts as 3 (dropped); "a few years" is kept.
   # Set drop_over_experience: false to only push them down instead
   # (experience_penalty points per extra year). 0 disables this entirely.
   max_years_experience: 2
@@ -116,11 +122,12 @@ ranking:
   # A job is dropped if any of these appear in its TITLE (level filtering),
   # whether or not the ad states any years. Whole words only, so Swedish
   # compounds like "Utvecklingschef" are not caught by "chef".
+  # "manager" removed 2026-12-17 (his words: platforms match title words
+  # literally, and many entry-level project manager ads say no junior word).
   excluded_titles:
     - lead
     - leader         # "lead" doesn't match "leader" (whole words)
     - staff
-    - manager
     - chef           # Swedish for "manager"
     - architect
   # ...unless the title also says one of these (e.g. "Product Manager, Early
@@ -143,7 +150,8 @@ ranking:
     - vp
     - "vice president"
     - "associate professor"
-    - "associate partner"
+  # ("associate partner" removed 2026-12-17: he finds many associate titles
+  # that are entry level.)
   # Roles he doesn't want at any level (2026-12-07), title only...
   excluded_roles:
     - "data engineer"
@@ -151,12 +159,11 @@ ranking:
   # ...unless the title also names a wanted role ("Data Scientist / Data Engineer").
   excluded_role_exceptions:
     - "data scientist"
-  # Project manager ads stay only if the ad (title, text or company) mentions
-  # one of topic_terms (2026-12-07). Coordinators were freed 2026-12-10, his
-  # words: "keep any coordinator".
-  titles_needing_topic:
-    - "project manager"
-    - "project management"
+  # Titles listed here stay only if the ad (title, text or company) mentions
+  # one of topic_terms. Empty since 2026-12-17: coordinators were freed
+  # 2026-12-10 ("keep any coordinator"), project managers 2026-12-17 ("any
+  # project manager is fine"). topic_terms kept for if the rule comes back.
+  titles_needing_topic: []
   topic_terms:
     - AI
     - "artificial intelligence"
@@ -187,7 +194,7 @@ sources:
     # upstream, glassdoor has no Sweden support in jobspy. See jobspy_source.py.
     sites: [linkedin, indeed]
     results_wanted: 20   # per (site, query) call — kept modest, see jobspy_source.py
-    hours_old: 72         # only scrape postings from the last 3 days
+    hours_old: 240        # postings from the last 10 days (his rule 2026-12-17; was 3)
     country_indeed: "Sweden"
     location: "Sweden"
     # Open each LinkedIn ad's page to get its text (2026-12-10). Off, LinkedIn

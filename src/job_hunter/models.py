@@ -70,6 +70,12 @@ class Job(BaseModel):
     # True if the ad or company reads as a consultancy/staffing role — shown and
     # scored like any other job, only tagged in the viewer for information.
     is_consultancy: bool = False
+    # True if the ad is written in Swedish (text or title) but was kept because
+    # it never states Swedish as a requirement; pushed down, badged in the viewer.
+    is_swedish_ad: bool = False
+    # True if the ad has no location AND no text, so the city can't be checked
+    # (LinkedIn ads on GitHub often come without text); kept, badged in the viewer.
+    city_unknown: bool = False
     skills: list[str] = Field(default_factory=list)  # extracted skill tags
     fit_summary: str | None = None  # optional LLM fit/gap note
 

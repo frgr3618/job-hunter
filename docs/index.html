@@ -77,6 +77,18 @@
     @media (prefers-color-scheme: dark) {
       .badge-consultancy { color: #c4b5fd; border-color: #6d28d9; background: #4c1d9533; }
     }
+    /* Swedish ad / city unknown (2026-12-17): kept so nothing good is lost,
+       flagged so you can judge them yourself. Same pill shape as consultant. */
+    .badge-swedish, .badge-city {
+      display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; vertical-align: middle;
+    }
+    .badge-swedish { color: #1d4ed8; border: 1px solid #60a5fa; background: #dbeafe; }
+    .badge-city { color: #4b5563; border: 1px solid #9ca3af; background: #f3f4f6; }
+    @media (prefers-color-scheme: dark) {
+      .badge-swedish { color: #93c5fd; border-color: #1d4ed8; background: #1e3a8a33; }
+      .badge-city { color: #d1d5db; border-color: #4b5563; background: #37415133; }
+    }
     .empty { padding: 40px; text-align: center; color: var(--muted); }
     .count { font-size: 13px; color: var(--muted); margin: 10px 2px; }
   </style>
@@ -135,6 +147,16 @@
       return `<span class="badge-exp${cls}" title="${hint}">${years}y</span>`;
     }
 
+    function swedishBadge(isSwedish) {
+      if (!isSwedish) return "";
+      return `<span class="badge-swedish" title="Written in Swedish but never says Swedish is required; ranked 15 points lower">Swedish ad</span>`;
+    }
+
+    function cityBadge(cityUnknown) {
+      if (!cityUnknown) return "";
+      return `<span class="badge-city" title="No location and no ad text came through, so the city could not be checked">city unknown</span>`;
+    }
+
     function consultancyBadge(isConsultancy) {
       if (!isConsultancy) return "";
       return `<span class="badge-consultancy" title="Reads as a consultancy/staffing company or role (info only, not scored)">consultant</span>`;
@@ -180,11 +202,12 @@
         const reasons = (job.score_reasons || []).join(" · ") || "no scoring reasons";
         const exp = expBadge(job.years_required, job.experience_stretch);
         const consultancy = consultancyBadge(job.is_consultancy);
+        const flags = swedishBadge(job.is_swedish_ad) + cityBadge(job.city_unknown);
         tr.innerHTML = `
           <td><span class="score" title="${escapeHtml(reasons)}">${Math.round(job.score)}</span></td>
           <td class="sig">${job.keyword_norm == null ? "—" : Math.round(job.keyword_norm)}</td>
           <td class="sig">${job.semantic_norm == null ? "—" : Math.round(job.semantic_norm)}</td>
-          <td class="title"><a href="${escapeAttr(job.url)}" target="_blank" rel="noopener">${escapeHtml(job.title)}</a>${job.is_new ? '<span class="badge-new">NEW</span>' : ""}${exp}${consultancy}</td>
+          <td class="title"><a href="${escapeAttr(job.url)}" target="_blank" rel="noopener">${escapeHtml(job.title)}</a>${job.is_new ? '<span class="badge-new">NEW</span>' : ""}${exp}${consultancy}${flags}</td>
           <td class="company">${escapeHtml(job.company)}</td>
           <td class="loc">${escapeHtml(job.location) || "—"}</td>
           <td class="src">${escapeHtml(job.source)}</td>
