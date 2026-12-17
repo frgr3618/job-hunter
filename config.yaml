@@ -197,7 +197,10 @@ sources:
     hours_old: 240        # postings from the last 10 days (his rule 2026-12-17; was 3)
     country_indeed: "Sweden"
     location: "Sweden"
-    # Open each LinkedIn ad's page to get its text (2026-12-10). Off, LinkedIn
-    # gives title, company and place only. One extra request per LinkedIn ad;
-    # set to false if LinkedIn starts blocking (the run log will say so).
-    linkedin_fetch_description: true
+    # Open each LinkedIn ad's page to get its text. On from 2026-12-10, OFF
+    # again 2026-12-17: from GitHub, LinkedIn blocked the page requests (HTTP
+    # 429), most ads still came back without text, and whole searches came
+    # back empty. Off, LinkedIn gives title, company and place only, but in
+    # 98 of 99 runs before 2026-12-10 the searches themselves worked.
+    # Next idea to try: on again, with a pause between ad pages.
+    linkedin_fetch_description: false

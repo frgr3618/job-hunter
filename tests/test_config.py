@@ -75,9 +75,10 @@ def test_shipped_config_is_valid() -> None:
     # google/glassdoor are broken/unsupported for Sweden in jobspy right now
     # (see sources/jobspy_source.py) — the shipped default must not include them.
     assert config.sources.jobspy.sites == ["linkedin", "indeed"]
-    # LinkedIn ad text on (2026-12-10): before this, every LinkedIn ad since
-    # 2026-09-15 was ranked on its title alone.
-    assert config.sources.jobspy.linkedin_fetch_description is True
+    # LinkedIn ad text OFF again (2026-12-17). It was on from 2026-12-10, but
+    # opening every ad page got GitHub's runs blocked by LinkedIn (HTTP 429):
+    # most ads came back without text anyway, and whole searches came back empty.
+    assert config.sources.jobspy.linkedin_fetch_description is False
     # Consultancies are fine (his rule since 2026-10-14): neither dropped nor
     # scored down. The viewer still tags them, for information only.
     assert "consultant" not in config.ranking.excluded

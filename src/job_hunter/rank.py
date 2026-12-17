@@ -360,6 +360,8 @@ def _recency_boost(job: Job, recency_days: int) -> float:
 # Indeed names the county by its letter code, not its name: "Solna, AB, SE"
 # is Solna in Stockholms län. Found 2026-12-17: Saab and SEB ads in Solna were
 # dropped as "wrong city". Codes are the official Swedish county letters.
+# On GitHub the country comes as "Sweden" instead ("Solna, AB, Sweden"),
+# so both endings are accepted.
 _INDEED_COUNTY_CODES = {"stockholm": "AB", "uppsala": "C"}
 
 
@@ -376,7 +378,7 @@ def _matches_location(job: Job, config: Config) -> bool:
         if (
             code
             and job.source == "indeed"
-            and re.search(rf"(?:^|,\s*){code},\s*SE$", job.location.strip())
+            and re.search(rf"(?:^|,\s*){code},\s*(?:SE|Sweden)$", job.location.strip())
         ):
             return True
     return False

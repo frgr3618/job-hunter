@@ -870,6 +870,13 @@ def test_known_location_is_not_city_unknown() -> None:
         ("C, SE", True),
         ("Göteborg, O, SE", False),    # O = Västra Götaland
         ("Lund, M, SE", False),
+        # On GitHub, Indeed writes "Sweden" instead of "SE" (seen 2026-12-17).
+        ("Solna, AB, Sweden", True),
+        ("Sundbyberg, AB, Sweden", True),
+        ("Uppsala, C, Sweden", True),
+        ("C, Sweden", True),
+        ("Göteborg, O, Sweden", False),
+        ("Lund, M, Sweden", False),
     ],
 )
 def test_shipped_config_reads_indeed_county_codes(location: str, kept: bool) -> None:
